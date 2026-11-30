@@ -1,9 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
+import { FilterTasksDto } from './dto/filter-tasks.dto.js';
 import { InjectModel } from '@nestjs/mongoose';
 import { Tasks } from '../schemas/tasks.schema.js';
-import { Model } from 'mongoose';
+import { Model, QueryFilter } from 'mongoose';
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 @Injectable()
 export class TasksService {
@@ -31,15 +36,48 @@ export class TasksService {
     }
   }
 
-  async findAll(project_id: string) {
-    if (!project_id) {
-      throw new Error('Project id is required');
+  /** Fetches tasks with optional project, status, priority, and title filters. */
+  async findAll(query: FilterTasksDto = {}) {
+    const { project_id, status, priority, title, search } = query;
+    const filter: QueryFilter<Tasks> = {};
+
+    if (project_id) {
+      filter.project_id = project_id;
     }
+    if (status) {
+      filter.status = status;
+    }
+    if (priority) {
+      filter.priority = priority;
+    }
+
+    const titleTerms = Array.from(
+      new Set(
+        [title, search]
+          .map((term) => term?.trim())
+          .filter((term): term is string => Boolean(term)),
+      ),
+    );
+    if (titleTerms.length === 1) {
+      filter.title = {
+        $regex: escapeRegex(titleTerms[0]),
+        $options: 'i',
+      };
+    } else if (titleTerms.length > 1) {
+      filter.$and = titleTerms.map((term) => ({
+        title: {
+          $regex: escapeRegex(term),
+          $options: 'i',
+        },
+      }));
+    }
+
     try {
-      const tasks = await this.TasksModel.find({ project_id });
+      const tasks = await this.TasksModel.find(filter);
       return { tasks };
     } catch (error) {
-      throw new Error(`Error while fetching tasks: ${error}`);
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Error while fetching tasks: ${message}`);
     }
   }
 

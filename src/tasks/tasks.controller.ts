@@ -13,6 +13,7 @@ import {
 import { TasksService } from './tasks.service.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
+import { FilterTasksDto } from './dto/filter-tasks.dto.js';
 import { AuthGuard } from '../guards/auth.guard.js';
 
 @UseGuards(AuthGuard)
@@ -28,8 +29,8 @@ export class TasksController {
   }
 
   @Get()
-  findAll(@Query('project_id') project_id: string) {
-    return this.tasksService.findAll(project_id);
+  findAll(@Query() query: FilterTasksDto) {
+    return this.tasksService.findAll(query);
   }
 
   @Get(':id')
